@@ -2,6 +2,8 @@
 
 这里提供 Agentweb 的[安装包和发布记录](https://github.com/snowfungo/agentweb-releases/releases)。首次安装默认使用稳定版 Full，包含 Web、Host 和配套的 OMP。运行发行版无需 Node.js、npm、Bun 或 GitHub 令牌。已经在使用源码版的用户请先看[迁移与回退](#migration)。
 
+<a id="single-binary"></a>
+
 ## 一行安装
 
 用日常运行 Agentweb 的用户登录后执行。默认注册两个当前用户的登录服务，立即启动并检查 Web 和本机 Host 的连接。初次安装后打开 <http://127.0.0.1:30277/>。默认仅允许本机访问。安装器不会修改 shell 配置或系统 PATH。
@@ -22,10 +24,10 @@ curl -fsSL https://snowfungo.github.io/agentweb-releases/install.sh | sh
 
 | 用途 | macOS / Linux | Windows PowerShell |
 | --- | --- | --- |
-| 初次安装时指定本机端口 | `sh install.sh --port 30289` | `.\install.ps1 -Port 30289` |
+| 初次安装时指定本机端口 | `sh install.sh --port 8080` | `.\install.ps1 -Port 8080` |
 | 切换到测试通道 | `sh install.sh --channel beta` | `.\install.ps1 -Channel beta` |
 | 切换到稳定通道 | `sh install.sh --channel stable` | `.\install.ps1 -Channel stable` |
-| 安装指定版本，例如 0.1.0 | `sh install.sh --version 0.1.0` | `.\install.ps1 -Version 0.1.0` |
+| 安装指定版本，例如 0.1.2 | `sh install.sh --version 0.1.2` | `.\install.ps1 -Version 0.1.2` |
 | 分开下载 Lite 和同版本 OMP | `sh install.sh --lite` | `.\install.ps1 -Lite` |
 | 只解包和验证，手动启动 | `sh install.sh --no-service` | `.\install.ps1 -NoService` |
 | 通过内网镜像安装 | `sh install.sh --mirror https://mirror.example.com/agentweb` | `.\install.ps1 -Mirror https://mirror.example.com/agentweb` |
@@ -33,7 +35,7 @@ curl -fsSL https://snowfungo.github.io/agentweb-releases/install.sh | sh
 | 用预先下载的包安装，保留在线更新设置 | `sh install.sh --staged ./bundle` | 仅 macOS / Linux |
 | 升级或迁移时等待当前任务结束 | `sh install.sh --wait` | 仅 macOS / Linux |
 
-仅安装程序的选项适用于首次部署，例如只运行远程 Host 的机器。将下表的程序路径加入自己的启动命令，运行 `agentweb host` 即会复用当前用户已保存的连接。首次连接需用 `agentweb host login --url https://你的服务器域名`，从标准输入提供令牌。不要将令牌写进命令行。手动部署使用单独的启动配置，需自行设置通道和镜像环境变量。
+只解包适用于手动运行或仅运行远程 Host 的设备。使用下表的程序路径。首次连接时执行 `agentweb host login --url https://agentweb.example.com`，将示例地址替换为实际的 HTTPS 入口，从标准输入提供令牌。已有连接时用 `host login --add --url` 增加入口，保留原有连接。运行 `agentweb host` 即会复用当前用户已保存的连接。手动部署需自行设置通道和镜像环境变量。
 
 | 平台 | 程序路径 | 服务状态 |
 | --- | --- | --- |
@@ -84,7 +86,9 @@ releases/download/v<version>/<filename>
 
 macOS 和 Linux 也可以用 `sh install.sh --staged ./bundle` 安装同样的本地文件。安装过程与 `--offline` 使用相同的校验和切换流程。服务沿用联网安装的更新设置，默认允许在线更新，已明确禁用更新的配置会保留。`--staged` 与 `--offline` 不能同时使用。
 
-## Migration
+<a id="migration"></a>
+
+## 迁移与回退
 
 ### 从源码版迁移
 
