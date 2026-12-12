@@ -30,6 +30,8 @@ curl -fsSL https://snowfungo.github.io/agentweb-releases/install.sh | sh
 | 只解包和验证，手动启动 | `sh install.sh --no-service` | `.\install.ps1 -NoService` |
 | 通过内网镜像安装 | `sh install.sh --mirror https://mirror.example.com/agentweb` | `.\install.ps1 -Mirror https://mirror.example.com/agentweb` |
 | 安装本地离线包 | `sh install.sh --offline ./bundle` | `.\install.ps1 -Offline .\bundle` |
+| 用预先下载的包安装，保留在线更新设置 | `sh install.sh --staged ./bundle` | 仅 macOS / Linux |
+| 升级或迁移时等待当前任务结束 | `sh install.sh --wait` | 仅 macOS / Linux |
 
 仅安装程序的选项适用于首次部署，例如只运行远程 Host 的机器。将下表的程序路径加入自己的启动命令，运行 `agentweb host` 即会复用当前用户已保存的连接。首次连接需用 `agentweb host login --url https://你的服务器域名`，从标准输入提供令牌。不要将令牌写进命令行。手动部署使用单独的启动配置，需自行设置通道和镜像环境变量。
 
@@ -45,6 +47,12 @@ curl -fsSL https://snowfungo.github.io/agentweb-releases/install.sh | sh
 
 在 **设置 → 系统** 检查更新，确认目标版本、涉及的主机和会话，再批准升级。可以在主机页面查看各 Host 和 OMP 的更新状态。操作前等正在进行的任务结束。升级会重启相关进程，浏览器连接会短暂中断。
 
+使用安装脚本升级或迁移时，如果原 Host 正忙，默认中止切换。在 macOS 或 Linux 可加 `--wait`，让 Host 暂停接收新任务，最多等待 30 分钟，超时则不切换。可以与 `--staged`、`--migrate-source` 一起使用。
+
+默认从公开的 GitHub Releases 下载[最新稳定版签名清单](https://github.com/snowfungo/agentweb-releases/releases/latest/download/manifest.json)。测试通道使用 [GitHub Pages 上的 beta 清单](https://snowfungo.github.io/agentweb-releases/channels/beta.json)。指定版本时，直接读取对应 Release 的 `releases/download/v<version>/manifest.json`。安装包始终按已签名的具体版本下载。
+
+在线更新时，直连下载失败的 Host 会使用已保存的连接向 Server 请求清单或安装包。Server 验证后缓存发行文件，Host 收到文件后仍会独立验证。无需额外配置镜像或 GitHub 令牌。首次运行安装脚本时尚未使用 Host 连接，无法直连时可使用下方的本地安装方式。
+
 安装时指定的通道和镜像会写入 Web、Host 的服务配置。也可设置 `AGENTWEB_UPDATE_CHANNEL=stable` 或 `beta`，以及 `AGENTWEB_UPDATE_MIRROR`。命令行参数优先。指定历史版本时去掉标签的 `v`，测试版需同时指定 `beta`。指定版本只选择本次安装目标，后续更新继续跟踪对应通道。手动改回官方源时传 `--mirror ''` 或 `-Mirror ''`。
 
 镜像使用 HTTPS 地址，禁止在地址中嵌入凭据、查询参数或片段。把以下路径原样放到镜像根目录，保留签名信封和文件名。先同步安装包和版本清单，最后再更新通道清单。
@@ -56,7 +64,7 @@ versions/<version>.json
 releases/download/v<version>/<filename>
 ```
 
-安装脚本指定镜像后直接从镜像读取这些文件。在线更新的客户端还可经已连接的服务器转发，并在镜像不可用时尝试官方源。请在受限网络中按访问策略配置出口。镜像可以返回旧的有效签名清单，部署固定版本时请同时指定版本号并核对发布记录。
+安装脚本指定镜像后直接从镜像读取这些文件。在线更新指定镜像后优先访问镜像，镜像不可用时再尝试官方源。请在受限网络中按访问策略配置出口。镜像可以返回旧的有效签名清单，部署固定版本时请同时指定版本号并核对发布记录。
 
 ## 离线安装
 
@@ -73,6 +81,8 @@ releases/download/v<version>/<filename>
 如需离线使用 Lite，在扩展名前加 `-lite`，并另带同版本的 `ompweb-omp-<平台>`，例如 `agentweb-linux-x64-lite.tar.gz` 和 `ompweb-omp-linux-x64`。Windows 的配套文件为 `ompweb-omp-windows-x64.exe`。安装时追加 `--lite` 或 `-Lite`。
 
 离线安装仍会完成验签。安装器只读取本地发行文件，并为托管服务设置 `AGENTWEB_DISABLE_AUTOUPDATE=1`。这项设置只关闭软件更新，模型、已关联的远程主机等功能仍可能访问网络。以后可再次用本地包安装新版本，或设置环境变量 `AGENTWEB_DISABLE_AUTOUPDATE=0` 后重新执行联网安装命令以开启在线更新。
+
+macOS 和 Linux 也可以用 `sh install.sh --staged ./bundle` 安装同样的本地文件。安装过程与 `--offline` 使用相同的校验和切换流程。服务沿用联网安装的更新设置，默认允许在线更新，已明确禁用更新的配置会保留。`--staged` 与 `--offline` 不能同时使用。
 
 ## Migration
 

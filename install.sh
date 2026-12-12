@@ -63,9 +63,10 @@ def run(*args, env=None, check=True, timeout=90):
 
 
 def fetch(url, destination, limit):
-    if args.offline:
-        path = args.offline / destination.name
-        require(path.is_file() and path.stat().st_size <= limit, f'Missing or oversized offline file: {path}')
+    bundle = args.offline or args.staged
+    if bundle:
+        path = bundle / destination.name
+        require(path.is_file() and path.stat().st_size <= limit, f'Missing or oversized local file: {path}')
         shutil.copyfile(path, destination)
     else:
         print('Downloading', url, flush=True)
@@ -121,8 +122,16 @@ def stage(work, channel, mirror):
     archive = name + ('-lite' if args.lite else '') + '.tar.gz'
     runner = f'ompweb-omp-{target}'
     manifest = work / 'manifest.json'
-    endpoint = f'versions/{args.version}' if args.version else f'channels/{channel}'
-    fetch(f'{mirror or PAGES}/{endpoint}.json', manifest, 1024 * 1024)
+    if mirror:
+        endpoint = f'versions/{args.version}' if args.version else f'channels/{channel}'
+        url = f'{mirror}/{endpoint}.json'
+    elif args.version:
+        url = f'{RELEASES}/releases/download/v{args.version}/manifest.json'
+    elif channel == 'beta':
+        url = f'{PAGES}/channels/beta.json'
+    else:
+        url = f'{RELEASES}/releases/latest/download/manifest.json'
+    fetch(url, manifest, 1024 * 1024)
     release = verify_signature(work, json.loads(manifest.read_bytes()))
     version = release['version']
     require(re.fullmatch(VERSION, version) and release['channel'] == channel and (not args.version or args.version == version),
@@ -263,9 +272,10 @@ def remove():
         systemctl('daemon-reload')
 
 
-def control(binary, state, action='status'):
+def control(binary, state, action='status', *, wait=False):
     env = {**os.environ, 'PI_CODING_AGENT_DIR': state['host']['PI_CODING_AGENT_DIR']}
-    result = run(binary, 'host', action, env=env, check=False, timeout=15)
+    options = ('--wait', '--timeout', '30m') if wait else ()
+    result = run(binary, 'host', action, *options, env=env, check=False, timeout=1830 if wait else 15)
     if action == 'status' and result.returncode and re.search(r'\b(ENOENT|ECONNREFUSED)\b', result.stderr):
         return None
     require(not result.returncode, result.stderr.strip() or 'Host control failed')
@@ -280,11 +290,11 @@ def owns(state, status):
     return status['executable'] == str(exe)
 
 
-def drain(binary, state):
+def drain(binary, state, *, wait=False):
     status = control(binary, state)
     require(owns(state, status) and not status['drained'] and not status.get('draining'), 'Host is unavailable, in maintenance or managed elsewhere')
-    result = control(binary, state, 'drain')
-    require(result['drained'] and result['pid'] == status['pid'], 'Host changed during drain')
+    result = control(binary, state, 'drain', wait=wait)
+    require(result['drained'] and result['pid'] == status['pid'] and owns(state, result), 'Host changed during drain')
 
 
 def healthy(probe, state, version=None):
@@ -357,7 +367,9 @@ def switch(old, new, candidate, version):
     probe = candidate / 'agentweb' if candidate else exe
     check_registrations(old)
     if old:
-        drain(probe, old)
+        drain(probe, old, wait=args.wait)
+        if args.wait:
+            check_registrations(old)
     else:
         require(not control(probe, new), 'Stop the existing Host before installing')
     backup = root / 'previous'
@@ -431,7 +443,8 @@ def switch(old, new, candidate, version):
 def main():
     require(sys.version_info >= (3, 9), 'Python 3.9 or later is required')
     require(not args.version or re.fullmatch(VERSION, args.version), 'Use --version without the v prefix')
-    require(not args.rollback or not any((args.version, args.offline, args.channel, args.mirror, args.lite, args.port)),
+    require(not args.wait or not args.no_service, '--wait requires managed services')
+    require(not args.rollback or not any((args.version, args.offline, args.staged, args.channel, args.mirror, args.lite, args.port, args.wait)),
             '--rollback takes no other options')
     os.umask(0o077)
     root.mkdir(parents=True, exist_ok=True)
@@ -490,8 +503,11 @@ parser.add_argument('--channel', choices=('stable', 'beta'))
 parser.add_argument('--version')
 parser.add_argument('--mirror')
 parser.add_argument('--port', type=int)
-parser.add_argument('--offline', type=Path, metavar='DIR')
+local_files = parser.add_mutually_exclusive_group()
+local_files.add_argument('--offline', type=Path, metavar='DIR', help='Install local files and disable online updates')
+local_files.add_argument('--staged', type=Path, metavar='DIR', help='Install local files and preserve online update settings')
 parser.add_argument('--lite', action='store_true')
+parser.add_argument('--wait', action='store_true', help='Wait up to 30 minutes for the managed Host to drain before switching')
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument('--no-service', action='store_true')
 mode.add_argument('--migrate-source', action='store_true')

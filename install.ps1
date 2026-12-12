@@ -50,8 +50,16 @@ function Get-ReleaseFile($url, $file, [long]$limit) {
 }
 
 function Get-Manifest {
-    $endpoint = if ($Version) { "versions/$Version" } else { "channels/$Channel" }
-    Get-ReleaseFile "$pages/$endpoint.json" 'manifest.json' 1MB
+    $url = if ($Mirror) {
+        if ($Version) { "$Mirror/versions/$Version.json" } else { "$Mirror/channels/$Channel.json" }
+    } elseif ($Version) {
+        "$releases/releases/download/v$Version/manifest.json"
+    } elseif ($Channel -eq 'beta') {
+        "$pages/channels/beta.json"
+    } else {
+        "$releases/releases/latest/download/manifest.json"
+    }
+    Get-ReleaseFile $url 'manifest.json' 1MB
     $envelope = Read-JsonFile "$work\manifest.json"
     $data = [Convert]::FromBase64String($envelope.payload)
     $signature = [Convert]::FromBase64String($envelope.signature)
@@ -380,7 +388,7 @@ try {
     if ($Mirror) {
         $Mirror = $Mirror.TrimEnd('/')
         if ($Mirror -cnotmatch '^https://[a-zA-Z0-9.:-]+(?:/[a-zA-Z0-9._~/-]*)?$') { throw 'Use an HTTPS mirror without credentials, query or fragment' }
-        $pages = $releases = $Mirror
+        $releases = $Mirror
     }
     $release = Get-Candidate
     if ($NoService) {
