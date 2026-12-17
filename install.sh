@@ -62,8 +62,8 @@ def run(*args, env=None, check=True, timeout=90):
     return result
 
 
-def fetch(url, destination, limit):
-    bundle = args.offline or args.staged
+def fetch(url, destination, limit, *, upstream=False):
+    bundle = args.offline or (None if upstream else args.staged)
     if bundle:
         path = bundle / destination.name
         require(path.is_file() and path.stat().st_size <= limit, f'Missing or oversized local file: {path}')
@@ -105,13 +105,18 @@ exit(key.isValidSignature(signature, for: payload) ? 0 : 1)
     return json.loads(payload)
 
 
-def check_file(path, asset):
-    require(path.is_file() and path.stat().st_size == asset['size'], f'Wrong file size: {path.name}')
+def matches_file(path, asset):
+    if not path.is_file() or path.is_symlink() or path.stat().st_size != asset['size']:
+        return False
     digest = hashlib.sha256()
     with path.open('rb') as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b''):
             digest.update(block)
-    require(digest.hexdigest() == asset['sha256'], f'SHA-256 mismatch: {path.name}')
+    return digest.hexdigest() == asset['sha256']
+
+
+def check_file(path, asset):
+    require(matches_file(path, asset), f'Size or SHA-256 mismatch: {path.name}')
 
 
 def stage(work, channel, mirror):
@@ -137,9 +142,15 @@ def stage(work, channel, mirror):
     require(re.fullmatch(VERSION, version) and release['channel'] == channel and (not args.version or args.version == version),
             'The signed version or channel does not match the request')
     assets = release['assets']
+    require(runner in assets, f'No release for {target} in {version}')
+    tag = assets[runner].get('runnerTag')
+    if tag:
+        require(tag == release['omp']['tag'] and re.fullmatch(r'v\d+\.\d+\.\d+-int\.\d{12}\.g[0-9a-f]+', tag), 'Invalid runner tag')
+        archive = name + '.tar.gz'
+    require(archive in assets, f'No archive {archive} in {version}')
     for filename in (archive, runner):
         require(0 < assets[filename]['size'] <= 512 * 1024 * 1024, f'Invalid asset size for {filename}')
-    for filename in ([archive, runner] if args.lite else [archive]):
+    for filename in ([archive, runner] if args.lite and not tag else [archive]):
         fetch(f'{mirror or RELEASES}/releases/download/v{version}/{filename}', work / filename, assets[filename]['size'])
         check_file(work / filename, assets[filename])
     # Nothing from the archive is extracted or run until the signature and digest match.
@@ -147,10 +158,21 @@ def stage(work, channel, mirror):
     candidate = work / name
     binary, omp = candidate / 'agentweb', candidate / 'ompweb-omp'
     require((candidate / 'dist/index.html').is_file() and binary.is_file(), 'Incomplete release')
-    if args.lite:
+    if tag and not omp.exists():
+        cached = Path(os.getenv('AGENTWEB_RUNNER_CACHE') or current / 'ompweb-omp')
+        supplied = args.staged / runner if args.staged else None
+        if args.offline:
+            fetch('', work / runner, assets[runner]['size'])
+        elif supplied and supplied.is_file():
+            shutil.copyfile(supplied, work / runner)
+        elif matches_file(cached, assets[runner]):
+            shutil.copyfile(cached, work / runner)
+        else:
+            fetch(f'https://github.com/ompweb-dev/oh-my-pi/releases/download/{tag}/{runner}', work / runner, assets[runner]['size'], upstream=True)
         (work / runner).rename(omp)
-    else:
-        check_file(omp, assets[runner])
+    elif args.lite and not tag:
+        (work / runner).rename(omp)
+    check_file(omp, assets[runner])
     candidate.chmod(0o700)
     for path in (binary, omp):
         path.chmod(0o700)

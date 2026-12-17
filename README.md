@@ -1,6 +1,6 @@
 # Agentweb 发行版
 
-这里提供 Agentweb 的[安装包和发布记录](https://github.com/snowfungo/agentweb-releases/releases)。首次安装默认使用稳定版 Full，包含 Web、Host 和配套的 OMP。运行发行版无需 Node.js、npm、Bun 或 GitHub 令牌。已经在使用源码版的用户请先看[迁移与回退](#migration)。
+这里提供 Agentweb 的[安装包和发布记录](https://github.com/snowfungo/agentweb-releases/releases)。自 0.1.6 起只发布 Apple Silicon 和 Linux x64 两个应用包。0.1.6 保留内置 OMP，后续版本由安装器复用校验通过的本机 runner 或从 [OMP 上游](https://github.com/ompweb-dev/oh-my-pi/releases) 下载。升级请使用下方最新脚本。源码版用户请先看[迁移与回退](#migration)。
 
 <a id="single-binary"></a>
 
@@ -8,16 +8,16 @@
 
 用日常运行 Agentweb 的用户登录后执行。默认注册两个当前用户的登录服务，立即启动并检查 Web 和本机 Host 的连接。初次安装后打开 <http://127.0.0.1:30277/>。默认仅允许本机访问。安装器不会修改 shell 配置或系统 PATH。
 
-**macOS 和 Linux** 支持 arm64 和 x64。安装时需要 Python 3.9+、curl、tar 和 OpenSSL 3。macOS 也可通过 Xcode 命令行工具中的 Swift 和 CryptoKit 验签。macOS 需要已登录的图形会话，Linux 需要可用的 systemd 用户实例。
+**macOS arm64 和 Linux x64** 安装时需要 Python 3.9+、curl、tar 和 OpenSSL 3。macOS 也可通过 Xcode 命令行工具中的 Swift 和 CryptoKit 验签。macOS 需要已登录的图形会话，Linux 需要可用的 systemd 用户实例。Intel Mac 和 Linux arm64 可指定历史版本 `--version 0.1.5`。
 
 ```sh
 curl -fsSL https://snowfungo.github.io/agentweb-releases/install.sh | sh
 ```
 
-**Windows x64** 使用 PowerShell 5.1+、curl.exe 和任务计划程序。安装时需要 OpenSSL 3（Git for Windows 通常自带）或已安装的 Node.js 来验签。
+**Windows x64（历史版本）** 使用 PowerShell 5.1+、curl.exe 和任务计划程序。安装时需要 OpenSSL 3 或 Node.js 验签。
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://snowfungo.github.io/agentweb-releases/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://snowfungo.github.io/agentweb-releases/install.ps1))) -Version 0.1.5
 ```
 
 一行命令会直接执行从官方站点获取的脚本。也可以先保存并审阅 [install.sh](https://snowfungo.github.io/agentweb-releases/install.sh) 或 [install.ps1](https://snowfungo.github.io/agentweb-releases/install.ps1)，再按下表传参。安装器内置 Ed25519 公钥，校验签名后才读取清单内的版本、通道和文件摘要。下载包必须同时通过长度和 SHA-256 校验才会解压。安装器还会校验 OMP、核对版本与协议，并运行 `preflight`。请通过可信渠道取得脚本，镜像上的清单和公钥无法证明安装脚本本身可信。
@@ -28,7 +28,7 @@ curl -fsSL https://snowfungo.github.io/agentweb-releases/install.sh | sh
 | 切换到测试通道 | `sh install.sh --channel beta` | `.\install.ps1 -Channel beta` |
 | 切换到稳定通道 | `sh install.sh --channel stable` | `.\install.ps1 -Channel stable` |
 | 安装指定版本，例如 0.1.2 | `sh install.sh --version 0.1.2` | `.\install.ps1 -Version 0.1.2` |
-| 分开下载 Lite 和同版本 OMP | `sh install.sh --lite` | `.\install.ps1 -Lite` |
+| 历史版本 Lite | `sh install.sh --version 0.1.5 --lite` | `.\install.ps1 -Version 0.1.5 -Lite` |
 | 只解包和验证，手动启动 | `sh install.sh --no-service` | `.\install.ps1 -NoService` |
 | 通过内网镜像安装 | `sh install.sh --mirror https://mirror.example.com/agentweb` | `.\install.ps1 -Mirror https://mirror.example.com/agentweb` |
 | 安装本地离线包 | `sh install.sh --offline ./bundle` | `.\install.ps1 -Offline .\bundle` |
@@ -70,17 +70,14 @@ releases/download/v<version>/<filename>
 
 ## 离线安装
 
-从同一条 [Release](https://github.com/snowfungo/agentweb-releases/releases) 下载 `manifest.json` 和目标平台的 Full 压缩包，放在同一个 `bundle` 目录。文件名无需修改。把可信的安装脚本一并复制到离线机器。执行上表的离线命令。使用测试包时加 `--channel beta` 或 `-Channel beta`。
+从同一条 [Release](https://github.com/snowfungo/agentweb-releases/releases) 下载 `manifest.json` 和目标平台压缩包，放在同一个 `bundle` 目录。把可信的安装脚本一并复制到离线机器。执行上表的离线命令。
 
-| 平台 | Full 压缩包 |
+| 平台 | 应用压缩包 |
 | --- | --- |
 | Apple Silicon | `agentweb-darwin-arm64.tar.gz` |
-| Intel Mac | `agentweb-darwin-x64.tar.gz` |
-| Linux arm64 | `agentweb-linux-arm64.tar.gz` |
 | Linux x64 | `agentweb-linux-x64.tar.gz` |
-| Windows x64 | `agentweb-windows-x64.zip` |
 
-如需离线使用 Lite，在扩展名前加 `-lite`，并另带同版本的 `ompweb-omp-<平台>`，例如 `agentweb-linux-x64-lite.tar.gz` 和 `ompweb-omp-linux-x64`。Windows 的配套文件为 `ompweb-omp-windows-x64.exe`。安装时追加 `--lite` 或 `-Lite`。
+如果包内没有 `ompweb-omp`，按签名清单 payload 的 `omp.tag` 从上游同名版本下载 `ompweb-omp-darwin-arm64` 或 `ompweb-omp-linux-x64`，原名放在 `bundle` 中。安装器验证长度、SHA-256、版本和协议。`--staged` 缺少 runner 时允许联网获取，`--offline` 只读取本地包。
 
 离线安装仍会完成验签。安装器只读取本地发行文件，并为托管服务设置 `AGENTWEB_DISABLE_AUTOUPDATE=1`。这项设置只关闭软件更新，模型、已关联的远程主机等功能仍可能访问网络。以后可再次用本地包安装新版本，或设置环境变量 `AGENTWEB_DISABLE_AUTOUPDATE=0` 后重新执行联网安装命令以开启在线更新。
 
